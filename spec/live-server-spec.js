@@ -19,6 +19,7 @@ const registerAdapter = () => {
 };
 
 const eslintNodePath = path.dirname(path.dirname(require.resolve("eslint/package.json")));
+const bundledEslintPath = require.resolve("eslint");
 
 const offsetAt = (text, point) => {
   const lines = text.split("\n");
@@ -207,7 +208,7 @@ describe("ide-eslint bundled server", () => {
     expect(
       client
         .messages("window/logMessage")
-        .some(({ params }) => params.message.includes("eslint10")),
+        .some(({ params }) => params.message.includes(bundledEslintPath)),
     )
       .withContext(
         JSON.stringify({
@@ -286,7 +287,7 @@ describe("ide-eslint bundled server", () => {
     expect(
       client
         .messages("window/logMessage")
-        .some(({ params }) => params.message.includes("eslint10")),
+        .some(({ params }) => params.message.includes(bundledEslintPath)),
     ).toBe(true);
   });
 
