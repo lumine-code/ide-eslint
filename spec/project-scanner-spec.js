@@ -132,16 +132,18 @@ describe("ide-eslint project scans", () => {
   });
 
   it("filters VCS and linter ignore patterns after ESLint has scanned", async () => {
-    const filePath = path.join(rootPath, "one.js");
+    const visibleProject = path.join(path.parse(rootPath).root, "example-project");
+    lumine.config.set("core.excludeVcsIgnoredPaths", false);
     lumine.config.set("linter.ignoreGlob", "**/one.js");
-    expect(await scanner.isIgnored(filePath)).toBe(true);
+    expect(await scanner.isIgnored(path.join(visibleProject, "one.js"))).toBe(true);
+    expect(await scanner.isIgnored(path.join(visibleProject, "two.js"))).toBe(false);
     lumine.config.unset("linter.ignoreGlob");
     lumine.config.set("core.excludeVcsIgnoredPaths", true);
     spyOn(lumine.project, "repositoryForPath").and.resolveTo({
       ensureStatusSnapshot: jasmine.createSpy("ensureStatusSnapshot").and.resolveTo(undefined),
       isPathIgnoredCached: () => true,
     });
-    expect(await scanner.isIgnored(filePath)).toBe(true);
+    expect(await scanner.isIgnored(path.join(rootPath, "one.js"))).toBe(true);
   });
 
   it("ignores late callbacks after cancellation and disposes busy progress", async () => {
