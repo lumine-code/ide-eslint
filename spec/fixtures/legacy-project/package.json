@@ -4,5 +4,12 @@
   "private": true,
   "dependencies": {
     "eslint": "8.57.1"
+  },
+  "overrides": {
+    "eslint@8.57.1": {
+      "file-entry-cache@6.0.1": {
+        "flat-cache": "4.0.1"
+      }
+    }
   }
 }
