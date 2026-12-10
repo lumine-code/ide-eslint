@@ -177,6 +177,58 @@ describe("ide-eslint project scans", () => {
     expect(main.scanMessages).toEqual([]);
   });
 
+  it("keeps a scan running while its busy service is renewed and the live predecessor is restored", async () => {
+    const { constructor: ServiceHub } = lumine.packages.serviceHub;
+    const hub = new ServiceHub();
+    hub.consume("busy-signal", "^1.0.0", (service) => main.consumeBusySignal(service));
+    const publish = (service) => hub.provide("busy-signal", "1.0.0", service);
+    const provider = () => ({
+      add: jasmine.createSpy("show progress"),
+      dispose: jasmine.createSpy("dispose progress"),
+    });
+    const initialProgress = provider();
+    const restoredProgress = provider();
+    const latestProgress = provider();
+    const earlier = {
+      create: jasmine
+        .createSpy("earlier busy service")
+        .and.returnValues(initialProgress, restoredProgress),
+    };
+    const latest = {
+      create: jasmine.createSpy("latest busy service").and.returnValue(latestProgress),
+    };
+    try {
+      publish(earlier);
+      scanner.run();
+      expect(initialProgress.add).toHaveBeenCalledOnceWith("Scanning project with ESLint");
+
+      const olderDuplicate = publish(latest);
+      const newest = publish(latest);
+      expect(initialProgress.dispose).toHaveBeenCalledTimes(1);
+      expect(latest.create).toHaveBeenCalledTimes(1);
+      expect(latestProgress.add).toHaveBeenCalledOnceWith("Scanning project with ESLint");
+
+      olderDuplicate.dispose();
+      expect(main.busySignal).toBe(latest);
+      expect(latestProgress.dispose).not.toHaveBeenCalled();
+
+      newest.dispose();
+      expect(main.busySignal).toBe(earlier);
+      expect(latestProgress.dispose).toHaveBeenCalledTimes(1);
+      expect(restoredProgress.add).toHaveBeenCalledOnceWith("Scanning project with ESLint");
+      expect(scanner.scanning).toBeTrue();
+      expect(Task.once).toHaveBeenCalledTimes(1);
+      expect(task.terminate).not.toHaveBeenCalled();
+
+      await callback({ results: [] });
+      expect(delegate.setAllMessages).toHaveBeenCalledOnceWith([], { showProjectView: true });
+      expect(scanner.scanning).toBeFalse();
+      expect(restoredProgress.dispose).toHaveBeenCalledTimes(1);
+    } finally {
+      hub.clear();
+    }
+  });
+
   it("retains raw scan cache when the IDE service attaches and disappears", () => {
     const messages = [{ excerpt: "kept" }];
     main.publishScanMessages(messages);
