@@ -247,6 +247,120 @@ describe("ide-eslint project scans", () => {
   });
 });
 
+describe("ESLint project diagnostic service ownership", () => {
+  let main, hub, edges;
+
+  beforeEach(async () => {
+    main = (await lumine.packages.activatePackage("ide-eslint")).mainModule;
+    hub = new lumine.packages.serviceHub.constructor();
+    edges = [
+      hub.consume("ide", "^1.0.0", (service) => main.consumeIde(service)),
+      hub.consume("linter.registry", "^1.0.0", (register) => main.consumeLinterRegistry(register)),
+    ];
+  });
+
+  afterEach(async () => {
+    for (const edge of edges) edge.dispose();
+    await lumine.packages.deactivatePackage("ide-eslint");
+  });
+
+  function provide(name, service) {
+    const edge = hub.provide(name, "1.0.0", service);
+    edges.push(edge);
+    return edge;
+  }
+
+  function registry() {
+    const delegate = {
+      setAllMessages: jasmine.createSpy("setAllMessages"),
+      dispose: jasmine.createSpy("dispose delegate"),
+    };
+    const register = jasmine.createSpy("register delegate").and.returnValue(delegate);
+    return { register, delegate };
+  }
+
+  function ide() {
+    const adapter = { dispose: jasmine.createSpy("dispose adapter registration") };
+    const coordinators = [];
+    const service = {
+      registerAdapter: jasmine.createSpy("register adapter").and.returnValue(adapter),
+      createProjectDiagnostics: jasmine.createSpy("create coordinator").and.callFake(() => {
+        const coordinator = {
+          setAllMessages: jasmine.createSpy("setAllMessages"),
+          dispose: jasmine.createSpy("dispose coordinator"),
+        };
+        coordinators.push(coordinator);
+        return coordinator;
+      }),
+    };
+    return { service, adapter, coordinators };
+  }
+
+  it("falls back in IDE lease order while sharing the adapter for an identical payload", () => {
+    const { register, delegate } = registry();
+    provide("linter.registry", register);
+    const older = ide();
+    const newer = ide();
+    provide("ide", older.service);
+    const raw = [{ excerpt: "existing scan" }];
+    main.publishScanMessages(raw);
+    const replacement = provide("ide", newer.service);
+    const repeated = provide("ide", older.service);
+    expect(older.service.registerAdapter).toHaveBeenCalledTimes(1);
+    expect(older.service.createProjectDiagnostics.calls.mostRecent().args).toEqual([
+      "ide-eslint",
+      delegate,
+    ]);
+
+    repeated.dispose();
+    expect(main.ide).toBe(newer.service);
+    expect(older.adapter.dispose).not.toHaveBeenCalled();
+    expect(newer.coordinators.at(-1).setAllMessages).toHaveBeenCalledWith(raw, undefined);
+    replacement.dispose();
+    expect(main.ide).toBe(older.service);
+    expect(newer.adapter.dispose).toHaveBeenCalledTimes(1);
+    const retired = newer.coordinators.at(-1);
+    expect(retired.dispose).toHaveBeenCalledTimes(1);
+    retired.setAllMessages.calls.reset();
+
+    const next = [{ excerpt: "next scan" }];
+    main.publishScanMessages(next);
+    expect(retired.setAllMessages).not.toHaveBeenCalled();
+    expect(older.coordinators.at(-1).setAllMessages).toHaveBeenCalledWith(next, undefined);
+  });
+
+  it("cancels the scan and clears its snapshot before falling back to a live linter registry", () => {
+    const older = registry();
+    const newer = registry();
+    const first = provide("linter.registry", older.register);
+    provide("linter.registry", older.register);
+    first.dispose();
+    expect(older.register).toHaveBeenCalledTimes(1);
+    expect(older.delegate.dispose).not.toHaveBeenCalled();
+
+    const replacement = provide("linter.registry", newer.register);
+    const { service, coordinators } = ide();
+    provide("ide", service);
+    const raw = [{ excerpt: "scan owned by the replacement" }];
+    main.publishScanMessages(raw);
+    const retired = coordinators.at(-1);
+    const cancel = spyOn(main.ensureScanner(), "dispose").and.callThrough();
+    retired.setAllMessages.calls.reset();
+    older.delegate.setAllMessages.calls.reset();
+    replacement.dispose();
+
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(retired.dispose).toHaveBeenCalledTimes(1);
+    expect(retired.setAllMessages).not.toHaveBeenCalled();
+    expect(newer.delegate.dispose).toHaveBeenCalledTimes(1);
+    expect(older.delegate.dispose).not.toHaveBeenCalled();
+    expect(main.indieDelegate).toBe(older.delegate);
+    expect(main.scanMessages).toEqual([]);
+    expect(older.delegate.setAllMessages).toHaveBeenCalledOnceWith([], undefined);
+    expect(coordinators).toEqual([retired]);
+  });
+});
+
 describe("ide-eslint scan engines", () => {
   let rootPath, engineModule;
 
