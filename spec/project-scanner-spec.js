@@ -6,7 +6,7 @@ const { execFile } = require("child_process");
 const { installProjectESLint } = require("./helpers/project-eslint");
 
 describe("ide-eslint project scans", () => {
-  let main, rootPath, scanner, delegate, registration, callback, task;
+  let main, rootPath, scanner, delegate, registration, callback, failTask, task;
 
   it("waits for the ignored-path snapshot even when no Git UI has loaded it", async () => {
     const filePath = path.join(rootPath, "one.js");
@@ -53,7 +53,8 @@ describe("ide-eslint project scans", () => {
     scanner = main.ensureScanner();
     task = {
       on: jasmine.createSpy("on").and.callFake((name, handler) => {
-        callback = handler;
+        if (name === "ide-eslint:project-scan") callback = handler;
+        if (name === "task:failed") failTask = handler;
       }),
       terminate: jasmine.createSpy("terminate"),
     };
@@ -175,6 +176,82 @@ describe("ide-eslint project scans", () => {
     expect(task.terminate).toHaveBeenCalled();
     expect(provider.dispose).toHaveBeenCalled();
     expect(main.scanMessages).toEqual([]);
+  });
+
+  it("releases a crashed worker's progress and leaves a retry in control", async () => {
+    const warning = spyOn(lumine.notifications, "addWarning");
+    const progress = () => ({
+      add: jasmine.createSpy("add"),
+      dispose: jasmine.createSpy("dispose"),
+    });
+    const first = progress();
+    const second = progress();
+    const busy = main.consumeBusySignal({
+      create: jasmine.createSpy("create progress").and.returnValues(first, second),
+    });
+    const previous = [{ excerpt: "previous scan" }];
+    main.publishScanMessages(previous);
+    delegate.setAllMessages.calls.reset();
+    let releaseIgnore;
+    const ignored = spyOn(scanner, "isIgnored").and.returnValue(
+      new Promise((resolve) => (releaseIgnore = resolve)),
+    );
+    const filePath = path.join(rootPath, "one.js");
+    const result = (message) => ({
+      results: [{ filePath, messages: [{ message, severity: 2 }] }],
+    });
+    try {
+      scanner.run();
+      const retireFirst = failTask;
+      const pending = callback(result("stale worker result"));
+      retireFirst(new Error("ESLint child exited unexpectedly."));
+      expect(scanner.task).toBeNull();
+      expect(scanner.scanning).toBeFalse();
+      expect(main.canScan()).toBeTrue();
+      expect(first.dispose).toHaveBeenCalledTimes(1);
+      expect(task.terminate).not.toHaveBeenCalled();
+      expect(warning).toHaveBeenCalledOnceWith("ESLint project scan failed", {
+        detail: "ESLint child exited unexpectedly.",
+        dismissable: true,
+      });
+      expect(main.scanMessages).toBe(previous);
+
+      scanner.run();
+      retireFirst(new Error("Duplicate error from the retired process."));
+      releaseIgnore(false);
+      await pending;
+      expect(scanner.scanning).toBeTrue();
+      expect(second.dispose).not.toHaveBeenCalled();
+      expect(delegate.setAllMessages).not.toHaveBeenCalled();
+      expect(warning).toHaveBeenCalledTimes(1);
+
+      ignored.and.resolveTo(false);
+      await callback(result("retried result"));
+      expect(main.scanMessages.map(({ excerpt }) => excerpt)).toEqual(["fatal: retried result"]);
+      expect(scanner.scanning).toBeFalse();
+      expect(second.dispose).toHaveBeenCalledTimes(1);
+    } finally {
+      busy.dispose();
+    }
+  });
+
+  it("allows another scan after a synchronous task start failure", async () => {
+    const warning = spyOn(lumine.notifications, "addWarning");
+    Task.once.and.throwError("Could not start ESLint.");
+    scanner.run();
+    expect(scanner.task).toBeNull();
+    expect(scanner.scanning).toBeFalse();
+    expect(main.canScan()).toBeTrue();
+    expect(warning).toHaveBeenCalledOnceWith("ESLint project scan failed", {
+      detail: "Could not start ESLint.",
+      dismissable: true,
+    });
+
+    Task.once.and.returnValue(task);
+    scanner.run();
+    await callback({ results: [] });
+    expect(delegate.setAllMessages).toHaveBeenCalledOnceWith([], { showProjectView: true });
+    expect(scanner.scanning).toBeFalse();
   });
 
   it("keeps a scan running while its busy service is renewed and the live predecessor is restored", async () => {
