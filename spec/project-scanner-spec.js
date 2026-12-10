@@ -9,7 +9,8 @@ describe("ide-eslint project scans", () => {
   let main, rootPath, scanner, delegate, registration, callback, task;
 
   it("waits for the ignored-path snapshot even when no Git UI has loaded it", async () => {
-    lumine.config.set("core.excludeVcsIgnoredPaths", true);
+    const filePath = path.join(rootPath, "one.js");
+    delegate.isPathIgnored = jasmine.createSpy("isPathIgnored").and.returnValue(false);
     let complete;
     let ready = false;
     const snapshot = new Promise((resolve) => {
@@ -20,12 +21,20 @@ describe("ide-eslint project scans", () => {
       ensureStatusSnapshot: () => snapshot,
       isPathIgnoredCached: ignored,
     });
-    const result = scanner.isIgnored(path.join(rootPath, "one.js"));
+    lumine.config.set("core.excludeVcsIgnoredPaths", false);
+    expect(await scanner.isIgnored(filePath)).toBe(false);
+    expect(lumine.project.repositoryForPath).not.toHaveBeenCalled();
+    expect(delegate.isPathIgnored).toHaveBeenCalledOnceWith(filePath);
+
+    lumine.config.set("core.excludeVcsIgnoredPaths", true);
+    const result = scanner.isIgnored(filePath);
     await flushMicrotasks();
     expect(ignored).not.toHaveBeenCalled();
     ready = true;
     complete();
     expect(await result).toBe(true);
+    expect(ignored).toHaveBeenCalledOnceWith(filePath);
+    expect(delegate.isPathIgnored).toHaveBeenCalledTimes(1);
   });
 
   beforeEach(async () => {
@@ -131,19 +140,26 @@ describe("ide-eslint project scans", () => {
     expect(lumine.notifications.addWarning).toHaveBeenCalled();
   });
 
-  it("filters VCS and linter ignore patterns after ESLint has scanned", async () => {
-    const visibleProject = path.join(path.parse(rootPath).root, "example-project");
+  it("uses the registry's path policy when publishing ESLint results", async () => {
+    const ignoredPath = path.join(rootPath, ".hidden", "one.js");
+    const includedPath = path.join(rootPath, "nested", "two.js");
     lumine.config.set("core.excludeVcsIgnoredPaths", false);
-    lumine.config.set("linter.ignoreGlob", "**/one.js");
-    expect(await scanner.isIgnored(path.join(visibleProject, "one.js"))).toBe(true);
-    expect(await scanner.isIgnored(path.join(visibleProject, "two.js"))).toBe(false);
-    lumine.config.unset("linter.ignoreGlob");
-    lumine.config.set("core.excludeVcsIgnoredPaths", true);
-    spyOn(lumine.project, "repositoryForPath").and.resolveTo({
-      ensureStatusSnapshot: jasmine.createSpy("ensureStatusSnapshot").and.resolveTo(undefined),
-      isPathIgnoredCached: () => true,
+    delegate.isPathIgnored = jasmine
+      .createSpy("isPathIgnored")
+      .and.callFake((filePath) => filePath === ignoredPath);
+    scanner.run();
+    await callback({
+      results: [ignoredPath, includedPath].map((filePath) => ({
+        filePath,
+        messages: [{ message: "Missing semicolon.", severity: 2 }],
+      })),
     });
-    expect(await scanner.isIgnored(path.join(rootPath, "one.js"))).toBe(true);
+    expect(delegate.isPathIgnored.calls.allArgs()).toEqual([[ignoredPath], [includedPath]]);
+    expect(main.scanMessages.map((message) => message.location.file)).toEqual([includedPath]);
+
+    registration.dispose();
+    expect(await scanner.isIgnored(ignoredPath)).toBe(false);
+    expect(delegate.isPathIgnored).toHaveBeenCalledTimes(2);
   });
 
   it("ignores late callbacks after cancellation and disposes busy progress", async () => {

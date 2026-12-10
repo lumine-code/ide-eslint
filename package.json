@@ -60,7 +60,6 @@
   },
   "dependencies": {
     "eslint": "^10.16.0",
-    "picomatch": "^4.0.7",
     "vscode-langservers-extracted": "4.10.0"
   },
   "devDependencies": {

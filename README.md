@@ -43,7 +43,7 @@ Use **Packages > IDE ESLint > Lint Projects** (`ide-eslint:lint-projects`) to sc
 ## Services
 
 - `ide`: consumed to register the ESLint adapter with the editor's language-server client.
-- `linter.registry`: consumed to publish project scan results alongside live diagnostics.
+- `linter.registry`: consumed to apply the linter's path exclusions and publish project scan results alongside live diagnostics.
 - `busy-signal`: consumed to show progress while project scans run.
 - `tree-view.selection`: consumed to obtain selected files and folders.
 - `background-tips.provider`: provided to explain project and selection scans in the empty workspace.
