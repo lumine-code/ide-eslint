@@ -69,6 +69,11 @@
     "globals": "^17.15.0",
     "prettier": "^3.10.2"
   },
+  "overrides": {
+    "vscode-markdown-languageservice@^0.5.0-alpha.6": {
+      "node-html-parser": "9.0.22"
+    }
+  },
   "configSchema": {
     "serverPath": {
       "title": "Server Path",
