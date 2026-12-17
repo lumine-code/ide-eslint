@@ -74,6 +74,20 @@ describe("ide-eslint adapter", () => {
     await lumine.packages.deactivatePackage("ide-eslint");
   });
 
+  it("requires managed npm override support to register a managed server", () => {
+    expect(adapter.managedServer).toBeUndefined();
+    expect(adapter.resolveServer).toEqual(jasmine.any(Function));
+
+    const upgraded = registerAdapter({ supportsManagedNpmOverrides: true });
+    try {
+      expect(upgraded.adapter.managedServer.npmOverrides).toEqual(
+        require("../package.json").overrides,
+      );
+    } finally {
+      upgraded.disposable.dispose();
+    }
+  });
+
   it("registers every JavaScript and TypeScript grammar with its protocol language ID", () => {
     expect(adapter.id).toBe("ide-eslint");
     expect(adapter.grammarScopes).toEqual([
