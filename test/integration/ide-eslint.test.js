@@ -1,6 +1,5 @@
 const { describe, it, beforeEach, afterEach, mock } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const specDirectory = require("node:path").resolve(__dirname, "../../spec");
 const { serverContext } = require("../../spec/helpers/server-context");
 const fs = require("fs");
@@ -83,7 +82,7 @@ describe("ide-eslint adapter", () => {
 
   it("requires managed npm override support to register a managed server", () => {
     assert.equal(adapter.managedServer, undefined);
-    assert.ok(typeof adapter.resolveServer === "function");
+    assert.equal(typeof adapter.resolveServer, "function");
 
     const upgraded = registerAdapter({ supportsManagedNpmOverrides: true });
     try {
@@ -270,10 +269,7 @@ describe("ide-eslint protocol extensions", () => {
       await adapter.handleServerRequest("eslint/openDoc", { url }, { session: {} }),
       null,
     );
-    assert.deepEqual(
-      lumine.shell.openExternal.mock.calls.map((call) => call.arguments),
-      [[url]],
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.shell.openExternal), [[url]]);
   });
 
   it("rejects unsupported rule-documentation protocols", async (t) => {
@@ -289,13 +285,10 @@ describe("ide-eslint protocol extensions", () => {
       null,
     );
     assert.equal(lumine.shell.openExternal.mock.callCount(), 0);
-    assert.ok(
-      lumine.notifications.addWarning.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [
-          "ESLint Language Server returned an unsupported documentation URL.",
-          { dismissable: true },
-        ]),
-      ),
+    globalThis.assertCalledWith(
+      lumine.notifications.addWarning,
+      "ESLint Language Server returned an unsupported documentation URL.",
+      { dismissable: true },
     );
   });
 
@@ -315,13 +308,10 @@ describe("ide-eslint protocol extensions", () => {
       ),
       null,
     );
-    assert.ok(
-      lumine.notifications.addWarning.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [
-          "Unable to open the ESLint documentation.",
-          { detail: error.message, dismissable: true },
-        ]),
-      ),
+    globalThis.assertCalledWith(
+      lumine.notifications.addWarning,
+      "Unable to open the ESLint documentation.",
+      { detail: error.message, dismissable: true },
     );
   });
 
@@ -454,10 +444,7 @@ describe("ide-eslint shared server resolution", () => {
     await assert.rejects(resolveWithContext(context, ""), {
       message: "The managed installation is corrupt.",
     });
-    assert.deepEqual(
-      getManagedServer.mock.calls.map((call) => call.arguments),
-      [[]],
-    );
+    assert.deepEqual(globalThis.callArgs(getManagedServer), [[]]);
   });
 
   it("preserves an unavailable selection as null", async () => {

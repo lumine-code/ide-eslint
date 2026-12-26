@@ -29,10 +29,7 @@ describe("ide-eslint project scans", () => {
     lumine.config.set("core.excludeVcsIgnoredPaths", false);
     assert.equal(await scanner.isIgnored(filePath), false);
     assert.equal(lumine.project.repositoryForPath.mock.callCount(), 0);
-    assert.deepEqual(
-      delegate.isPathIgnored.mock.calls.map((call) => call.arguments),
-      [[filePath]],
-    );
+    assert.deepEqual(globalThis.callArgs(delegate.isPathIgnored), [[filePath]]);
 
     lumine.config.set("core.excludeVcsIgnoredPaths", true);
     const result = scanner.isIgnored(filePath);
@@ -41,10 +38,7 @@ describe("ide-eslint project scans", () => {
     ready = true;
     complete();
     assert.equal(await result, true);
-    assert.deepEqual(
-      ignored.mock.calls.map((call) => call.arguments),
-      [[filePath]],
-    );
+    assert.deepEqual(globalThis.callArgs(ignored), [[filePath]]);
     assert.equal(delegate.isPathIgnored.mock.callCount(), 1);
   });
 
@@ -164,10 +158,7 @@ describe("ide-eslint project scans", () => {
         messages: [{ message: "Missing semicolon.", severity: 2 }],
       })),
     });
-    assert.deepEqual(
-      delegate.isPathIgnored.mock.calls.map((call) => call.arguments),
-      [[ignoredPath], [includedPath]],
-    );
+    assert.deepEqual(globalThis.callArgs(delegate.isPathIgnored), [[ignoredPath], [includedPath]]);
     assert.deepEqual(
       main.scanMessages.map((message) => message.location.file),
       [includedPath],
@@ -229,18 +220,15 @@ describe("ide-eslint project scans", () => {
       assert.equal(main.canScan(), true);
       assert.equal(first.dispose.mock.callCount(), 1);
       assert.equal(task.terminate.mock.callCount(), 0);
-      assert.deepEqual(
-        warning.mock.calls.map((call) => call.arguments),
+      assert.deepEqual(globalThis.callArgs(warning), [
         [
-          [
-            "ESLint project scan failed",
-            {
-              detail: "ESLint child exited unexpectedly.",
-              dismissable: true,
-            },
-          ],
+          "ESLint project scan failed",
+          {
+            detail: "ESLint child exited unexpectedly.",
+            dismissable: true,
+          },
         ],
-      );
+      ]);
       assert.equal(main.scanMessages, previous);
 
       scanner.run();
@@ -274,26 +262,22 @@ describe("ide-eslint project scans", () => {
     assert.equal(scanner.task, null);
     assert.equal(scanner.scanning, false);
     assert.equal(main.canScan(), true);
-    assert.deepEqual(
-      warning.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(warning), [
       [
-        [
-          "ESLint project scan failed",
-          {
-            detail: "Could not start ESLint.",
-            dismissable: true,
-          },
-        ],
+        "ESLint project scan failed",
+        {
+          detail: "Could not start ESLint.",
+          dismissable: true,
+        },
       ],
-    );
+    ]);
 
     Task.once.mock.mockImplementation(() => task);
     scanner.run();
     await callback({ results: [] });
-    assert.deepEqual(
-      delegate.setAllMessages.mock.calls.map((call) => call.arguments),
-      [[[], { showProjectView: true }]],
-    );
+    assert.deepEqual(globalThis.callArgs(delegate.setAllMessages), [
+      [[], { showProjectView: true }],
+    ]);
     assert.equal(scanner.scanning, false);
   });
 
@@ -323,19 +307,15 @@ describe("ide-eslint project scans", () => {
     try {
       publish(earlier);
       scanner.run();
-      assert.deepEqual(
-        initialProgress.add.mock.calls.map((call) => call.arguments),
-        [["Scanning project with ESLint"]],
-      );
+      assert.deepEqual(globalThis.callArgs(initialProgress.add), [
+        ["Scanning project with ESLint"],
+      ]);
 
       const olderDuplicate = publish(latest);
       const newest = publish(latest);
       assert.equal(initialProgress.dispose.mock.callCount(), 1);
       assert.equal(latest.create.mock.callCount(), 1);
-      assert.deepEqual(
-        latestProgress.add.mock.calls.map((call) => call.arguments),
-        [["Scanning project with ESLint"]],
-      );
+      assert.deepEqual(globalThis.callArgs(latestProgress.add), [["Scanning project with ESLint"]]);
 
       olderDuplicate.dispose();
       assert.equal(main.busySignal, latest);
@@ -344,19 +324,17 @@ describe("ide-eslint project scans", () => {
       newest.dispose();
       assert.equal(main.busySignal, earlier);
       assert.equal(latestProgress.dispose.mock.callCount(), 1);
-      assert.deepEqual(
-        restoredProgress.add.mock.calls.map((call) => call.arguments),
-        [["Scanning project with ESLint"]],
-      );
+      assert.deepEqual(globalThis.callArgs(restoredProgress.add), [
+        ["Scanning project with ESLint"],
+      ]);
       assert.equal(scanner.scanning, true);
       assert.equal(Task.once.mock.callCount(), 1);
       assert.equal(task.terminate.mock.callCount(), 0);
 
       await callback({ results: [] });
-      assert.deepEqual(
-        delegate.setAllMessages.mock.calls.map((call) => call.arguments),
-        [[[], { showProjectView: true }]],
-      );
+      assert.deepEqual(globalThis.callArgs(delegate.setAllMessages), [
+        [[], { showProjectView: true }],
+      ]);
       assert.equal(scanner.scanning, false);
       assert.equal(restoredProgress.dispose.mock.callCount(), 1);
     } finally {
@@ -376,16 +354,8 @@ describe("ide-eslint project scans", () => {
       createProjectDiagnostics: mock.fn(() => coordinator),
     };
     const edge = main.consumeIde(service);
-    assert.ok(
-      service.createProjectDiagnostics.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, ["ide-eslint", delegate]),
-      ),
-    );
-    assert.ok(
-      coordinator.setAllMessages.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [messages, undefined]),
-      ),
-    );
+    globalThis.assertCalledWith(service.createProjectDiagnostics, "ide-eslint", delegate);
+    globalThis.assertCalledWith(coordinator.setAllMessages, messages, undefined);
     edge.dispose();
     assert.notEqual(coordinator.dispose.mock.callCount(), 0);
     assert.equal(delegate.setAllMessages.mock.calls.at(-1).arguments[0], messages);
@@ -403,22 +373,13 @@ describe("ide-eslint project scans", () => {
     };
     const edge = main.consumeIde(service);
     assert.equal(service.createProjectDiagnostics.mock.callCount(), 0);
-    assert.ok(
-      delegate.setAllMessages.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [[], undefined]),
-      ),
-    );
+    globalThis.assertCalledWith(delegate.setAllMessages, [], undefined);
 
     main.publishScanMessages([], { showProjectView: true });
-    assert.deepEqual(
-      service.createProjectDiagnostics.mock.calls.map((call) => call.arguments),
-      [["ide-eslint", delegate]],
-    );
-    assert.ok(
-      coordinator.setAllMessages.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [[], { showProjectView: true }]),
-      ),
-    );
+    assert.deepEqual(globalThis.callArgs(service.createProjectDiagnostics), [
+      ["ide-eslint", delegate],
+    ]);
+    globalThis.assertCalledWith(coordinator.setAllMessages, [], { showProjectView: true });
     main.publishScanMessages([]);
     assert.equal(service.createProjectDiagnostics.mock.callCount(), 1);
     assert.deepEqual(coordinator.setAllMessages.mock.calls.at(-1).arguments, [[], undefined]);
@@ -444,11 +405,7 @@ describe("ide-eslint project scans", () => {
     const result = { dispose() {}, setAllMessages() {} };
     const register = mock.fn(() => result);
     main.consumeLinterRegistry(register).dispose();
-    assert.ok(
-      register.mock.calls.some((call) =>
-        isDeepStrictEqual(call.arguments, [{ name: "ESLint/Project", deleteOnOpen: false }]),
-      ),
-    );
+    globalThis.assertCalledWith(register, { name: "ESLint/Project", deleteOnOpen: false });
   });
 });
 
@@ -520,13 +477,7 @@ describe("ESLint project diagnostic service ownership", () => {
     repeated.dispose();
     assert.equal(main.ide, newer.service);
     assert.equal(older.adapter.dispose.mock.callCount(), 0);
-    assert.ok(
-      newer.coordinators
-        .at(-1)
-        .setAllMessages.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, [raw, undefined]),
-        ),
-    );
+    globalThis.assertCalledWith(newer.coordinators.at(-1).setAllMessages, raw, undefined);
     replacement.dispose();
     assert.equal(main.ide, older.service);
     assert.equal(newer.adapter.dispose.mock.callCount(), 1);
@@ -537,13 +488,7 @@ describe("ESLint project diagnostic service ownership", () => {
     const next = [{ excerpt: "next scan" }];
     main.publishScanMessages(next);
     assert.equal(retired.setAllMessages.mock.callCount(), 0);
-    assert.ok(
-      older.coordinators
-        .at(-1)
-        .setAllMessages.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, [next, undefined]),
-        ),
-    );
+    globalThis.assertCalledWith(older.coordinators.at(-1).setAllMessages, next, undefined);
   });
 
   it("cancels the scan and clears its snapshot before falling back to a live linter registry", (t) => {
@@ -573,10 +518,7 @@ describe("ESLint project diagnostic service ownership", () => {
     assert.equal(older.delegate.dispose.mock.callCount(), 0);
     assert.equal(main.indieDelegate, older.delegate);
     assert.deepEqual(main.scanMessages, []);
-    assert.deepEqual(
-      older.delegate.setAllMessages.mock.calls.map((call) => call.arguments),
-      [[[], undefined]],
-    );
+    assert.deepEqual(globalThis.callArgs(older.delegate.setAllMessages), [[[], undefined]]);
     assert.deepEqual(coordinators, [retired]);
   });
 });
