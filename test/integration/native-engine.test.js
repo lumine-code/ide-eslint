@@ -1,3 +1,6 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const specDirectory = require("node:path").resolve(__dirname, "../../spec");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -14,10 +17,9 @@ describe("ESLint native scan engines", () => {
   };
 
   beforeEach(async () => {
-    jasmine.useRealClock();
     await lumine.packages.activatePackage("ide-eslint");
-    engine = require("../lib/engine");
-    loader = require("../lib/engine-loader");
+    engine = require("../../lib/engine");
+    loader = require("../../lib/engine-loader");
     root = fs.mkdtempSync(path.join(os.tmpdir(), "eslint-native-"));
   });
 
@@ -61,16 +63,19 @@ describe("ESLint native scan engines", () => {
       engine.createEngine(root, root, settings),
       engine.createEngine(root, root, settings),
     ]);
-    expect(first.constructor).toBe(second.constructor);
-    expect([first.id, second.id]).toEqual([1, 2]);
-    expect(first.options.cwd).toBe(root);
-    expect(first.options.fix).toBe(false);
-    expect((await loader.loadLibrary(entry)).ESLint).toBe(first.constructor);
-    expect((await first.lintFiles())[0].messages[0].ruleId).toBe("native-rule");
+    assert.equal(first.constructor, second.constructor);
+    assert.deepEqual([first.id, second.id], [1, 2]);
+    assert.equal(first.options.cwd, root);
+    assert.equal(first.options.fix, false);
+    assert.equal((await loader.loadLibrary(entry)).ESLint, first.constructor);
+    assert.equal((await first.lintFiles())[0].messages[0].ruleId, "native-rule");
   });
 
-  it("runs the async project engine through the actual Task scan worker", async () => {
-    installEngine(`
+  it(
+    "runs the async project engine through the actual Task scan worker",
+    { timeout: 30000 },
+    async () => {
+      installEngine(`
       import path from "node:path";
       await new Promise((resolve) => setTimeout(resolve, 30));
       export class ESLint {
@@ -82,42 +87,43 @@ describe("ESLint native scan engines", () => {
         }
       }
     `);
-    const report = await new Promise((resolve, reject) => {
-      let received = false;
-      const task = Task.once(
-        path.join(__dirname, "..", "lib", "scan-task.js"),
-        [
-          {
-            projectPath: root,
-            targetPaths: [root],
-            settings,
+      const report = await new Promise((resolve, reject) => {
+        let received = false;
+        const task = Task.once(
+          path.join(specDirectory, "..", "lib", "scan-task.js"),
+          [
+            {
+              projectPath: root,
+              targetPaths: [root],
+              settings,
+            },
+          ],
+          () => {
+            if (!received) reject(new Error("Scan worker exited without a report"));
           },
-        ],
-        () => {
-          if (!received) reject(new Error("Scan worker exited without a report"));
-        },
-      );
-      task.on("ide-eslint:project-scan", (result) => {
-        received = true;
-        resolve(result);
+        );
+        task.on("ide-eslint:project-scan", (result) => {
+          received = true;
+          resolve(result);
+        });
       });
-    });
-    expect(report.errors).toEqual([]);
-    expect(report.results[0].filePath).toBe(path.join(root, "one.js"));
-    expect(report.results[0].messages[0].ruleId).toBe("native-rule");
-  }, 30000);
+      assert.deepEqual(report.errors, []);
+      assert.equal(report.results[0].filePath, path.join(root, "one.js"));
+      assert.equal(report.results[0].messages[0].ruleId, "native-rule");
+    },
+  );
 
   it("keeps CommonJS engine identity and retries an entry installed after a load failure", async () => {
     const entry = path.join(root, "late.cjs");
-    await expectAsync(loader.loadLibrary(entry)).toBeRejected();
+    await assert.rejects(loader.loadLibrary(entry));
     fs.writeFileSync(entry, "module.exports = { ESLint: class ESLint {} };\n");
-    expect(await loader.loadLibrary(entry)).toBe(require(entry));
+    assert.equal(await loader.loadLibrary(entry), require(entry));
   });
 
   it("surfaces a broken project engine instead of replacing it with the bundled engine", async () => {
     installEngine('throw new Error("Project ESLint failed to initialize");\n');
-    await expectAsync(
-      engine.createEngine(root, root, { ...settings, useBuiltin: true }),
-    ).toBeRejectedWithError("Project ESLint failed to initialize");
+    await assert.rejects(engine.createEngine(root, root, { ...settings, useBuiltin: true }), {
+      message: "Project ESLint failed to initialize",
+    });
   });
 });

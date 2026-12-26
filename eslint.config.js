@@ -35,11 +35,10 @@ module.exports = [
     },
   },
   {
-    files: ["spec/**", "**/*-spec.js"],
+    files: ["spec/**", "test/**"],
     languageOptions: {
       globals: {
-        ...globals.jasmine,
-        advanceClock: "readonly",
+        attachToDOM: "readonly",
         conditionPromise: "readonly",
         emitterEventPromise: "readonly",
         flushMicrotasks: "readonly",

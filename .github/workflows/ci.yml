@@ -46,8 +46,6 @@ jobs:
     defaults:
       run:
         shell: bash
-    env:
-      LUMINE_JASMINE_REPORTER: list
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,12 +84,12 @@ jobs:
       - name: Rebuild native modules for Electron
         working-directory: lumine
         run: npm run build
-      - name: Run the Jasmine spec suite
+      - name: Run the editor integration tests
         working-directory: lumine
         timeout-minutes: 20
         run: |
           if [[ "$RUNNER_OS" == "Linux" ]]; then
-            xvfb-run --auto-servernum npm start -- --test ../ide-eslint/spec
+            xvfb-run --auto-servernum node script/test-renderer.js ../ide-eslint/test/integration
           else
-            npm start -- --test ../ide-eslint/spec
+            node script/test-renderer.js ../ide-eslint/test/integration
           fi

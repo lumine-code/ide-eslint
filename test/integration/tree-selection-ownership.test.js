@@ -1,12 +1,14 @@
+const { describe, beforeEach, afterEach, mock, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { installProjectESLint } = require("./helpers/project-eslint");
+const { installProjectESLint } = require("../../spec/helpers/project-eslint");
 
 describe("ESLint tree selection connection ownership", () => {
   let main, scanner, root, previousPaths, hub, consumption, providers;
   beforeEach(async () => {
-    jasmine.useRealClock();
     main = (await lumine.packages.activatePackage("ide-eslint")).mainModule;
     root = fs.mkdtempSync(path.join(os.tmpdir(), "ide-eslint-tree-"));
     installProjectESLint(root);
@@ -42,7 +44,7 @@ describe("ESLint tree selection connection ownership", () => {
     return {
       getSelectionSnapshot: () => ({ count: [path.join(root, name)].length }),
       selectedPaths: () => [path.join(root, name)],
-      dispose: jasmine.createSpy("borrowed dispose"),
+      dispose: mock.fn(),
     };
   }
   function provide(payload) {
@@ -57,17 +59,17 @@ describe("ESLint tree selection connection ownership", () => {
       first = provide(a);
     provide(a);
     first.dispose();
-    expect(selected()).toEqual([path.join(root, "one.js")]);
-    expect(a.dispose).not.toHaveBeenCalled();
+    assert.deepEqual(selected(), [path.join(root, "one.js")]);
+    assert.equal(a.dispose.mock.callCount(), 0);
   });
   it("returns to the most recent earlier live provider", () => {
     const a = service("one.js"),
       b = service("two.js");
     provide(a);
     const second = provide(b);
-    expect(selected()).toEqual([path.join(root, "two.js")]);
+    assert.deepEqual(selected(), [path.join(root, "two.js")]);
     second.dispose();
-    expect(selected()).toEqual([path.join(root, "one.js")]);
+    assert.deepEqual(selected(), [path.join(root, "one.js")]);
   });
   it("orders exact live leases even when a payload is supplied again", () => {
     const a = service("one.js"),
@@ -76,11 +78,11 @@ describe("ESLint tree selection connection ownership", () => {
       second = provide(b),
       third = provide(a);
     third.dispose();
-    expect(selected()).toEqual([path.join(root, "two.js")]);
+    assert.deepEqual(selected(), [path.join(root, "two.js")]);
     second.dispose();
-    expect(selected()).toEqual([path.join(root, "one.js")]);
+    assert.deepEqual(selected(), [path.join(root, "one.js")]);
     first.dispose();
-    expect(selected()).toEqual([]);
+    assert.deepEqual(selected(), []);
   });
   it("does not let old cleanup clear the current activation", async () => {
     const a = service("one.js");
@@ -90,12 +92,12 @@ describe("ESLint tree selection connection ownership", () => {
     scanner = main.ensureScanner();
     const current = main.consumeTreeViewSelection(a);
     old.dispose();
-    expect(selected()).toEqual([path.join(root, "one.js")]);
+    assert.deepEqual(selected(), [path.join(root, "one.js")]);
     current.dispose();
-    expect(selected()).toEqual([]);
-    expect(a.dispose).not.toHaveBeenCalled();
+    assert.deepEqual(selected(), []);
+    assert.equal(a.dispose.mock.callCount(), 0);
   });
-  it("runs the actual selected-file worker after a duplicate provider edge is retired", async () => {
+  it("runs the actual selected-file worker after a duplicate provider edge is retired", async (t) => {
     fs.writeFileSync(
       path.join(root, ".eslintrc.json"),
       JSON.stringify({
@@ -117,17 +119,25 @@ describe("ESLint tree selection connection ownership", () => {
       first = provide(a);
     provide(a);
     first.dispose();
-    const warning = spyOn(lumine.notifications, "addWarning").and.callThrough();
+    const warning = t.mock.method(lumine.notifications, "addWarning");
     lumine.commands.dispatch(lumine.workspace.getElement(), "ide-eslint:lint-selected");
     if (scanner.scanning) await conditionPromise(() => !scanner.scanning, { timeout: 10000 });
-    expect(warning).not.toHaveBeenCalledWith("ESLint selected scan skipped", jasmine.anything());
-    expect(
+    assert.ok(
+      !warning.mock.calls.some(
+        ({ arguments: args }) =>
+          args.length === 2 &&
+          isDeepStrictEqual(args[0], "ESLint selected scan skipped") &&
+          args[1] != null,
+      ),
+    );
+    assert.equal(
       messages.some(
         (message) =>
           message.location.file === path.join(root, "one.js") &&
           message.excerpt.includes("no-unused-vars"),
       ),
-    ).toBe(true);
+      true,
+    );
     delegate.dispose();
   });
 });

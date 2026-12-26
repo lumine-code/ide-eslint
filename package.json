@@ -24,14 +24,15 @@
   "files": [
     "lib",
     "menus",
-    "spec"
+    "spec",
+    "test/integration"
   ],
   "specPackages": [
     "ide"
   ],
   "scripts": {
     "pretest": "npm ci --ignore-scripts --prefix spec/fixtures/legacy-project",
-    "test": "lumine --test spec",
+    "test": "lumine --test test/integration",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

@@ -1,0 +1,35 @@
+const { describe, it, mock } = require("node:test");
+const assert = require("node:assert/strict");
+describe("ide-eslint scan availability", () => {
+  it("reads roots, service and passive tree selection without starting a scan", async (t) => {
+    const main = (await lumine.packages.activatePackage("ide-eslint")).mainModule;
+
+    attachToDOM(lumine.workspace.getElement());
+    const target = document.createElement("div");
+    target.className = "tree-view";
+    lumine.workspace.getElement().appendChild(target);
+    const available = (action) => lumine.commands.canDispatch(target, "ide-eslint:" + action);
+    const getPathsResult = [];
+    const roots = t.mock.method(lumine.project, "getPaths", () => getPathsResult);
+    main.indieDelegate = null;
+    assert.equal(available("lint-projects"), false);
+    main.indieDelegate = {};
+    const result = ["/project"];
+    roots.mock.mockImplementation(() => result);
+    assert.equal(available("lint-projects"), true);
+    main.treeView = {
+      getSelectionSnapshot: () => ({ count: 0 }),
+      selectedPaths: mock.fn(),
+    };
+    assert.equal(available("lint-selected"), false);
+    main.treeView.getSelectionSnapshot = () => ({ count: 1 });
+    assert.equal(available("lint-selected"), true);
+    assert.equal(main.treeView.selectedPaths.mock.callCount(), 0);
+    main.scanner = { scanning: true, dispose() {} };
+    assert.equal(available("lint-projects"), false);
+    main.scanner = null;
+    main.indieDelegate = null;
+    target.remove();
+    await lumine.packages.deactivatePackage("ide-eslint");
+  });
+});

@@ -1,12 +1,14 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { installProjectESLint } = require("./helpers/project-eslint");
+const { installProjectESLint } = require("../../spec/helpers/project-eslint");
 
 describe("ESLint real project containment", () => {
   let directory, root, file, previousPaths, main, engine;
   beforeEach(async () => {
-    jasmine.useRealClock();
     directory = fs.realpathSync.native(
       fs.mkdtempSync(path.join(os.tmpdir(), "eslint-containment-")),
     );
@@ -25,7 +27,7 @@ describe("ESLint real project containment", () => {
     previousPaths = lumine.project.getPaths();
     lumine.project.setPaths([root]);
     main = (await lumine.packages.activatePackage("ide-eslint")).mainModule;
-    engine = require("../lib/engine");
+    engine = require("../../lib/engine");
     // Keep the real worker and engine while isolating this containment test
     // from global package-manager discovery and the user's installed ESLint.
     installProjectESLint(root);
@@ -58,18 +60,19 @@ describe("ESLint real project containment", () => {
     fs.rmdirSync(directory);
   });
   it("accepts valid double-dot-prefixed segments while excluding actual parents and siblings", async () => {
-    expect(engine.containsPath(root, file)).toBe(true);
-    expect(engine.containsPath(root, root)).toBe(true);
-    expect(engine.containsPath(root, directory)).toBe(false);
-    expect(engine.containsPath(root, path.join(directory, "project-sibling", "file.js"))).toBe(
+    assert.equal(engine.containsPath(root, file), true);
+    assert.equal(engine.containsPath(root, root), true);
+    assert.equal(engine.containsPath(root, directory), false);
+    assert.equal(
+      engine.containsPath(root, path.join(directory, "project-sibling", "file.js")),
       false,
     );
-    expect(await engine.configurationFor(root, file, "auto", "auto")).toEqual({
+    assert.deepEqual(await engine.configurationFor(root, file, "auto", "auto"), {
       useFlatConfig: false,
       directory: path.dirname(file),
     });
   });
-  it("runs the actual selected-file worker with that directory's legacy configuration", async () => {
+  it("runs the actual selected-file worker with that directory's legacy configuration", async (t) => {
     const publications = [];
     const delegate = main.consumeLinterRegistry(() => ({
       setAllMessages(messages) {
@@ -82,18 +85,33 @@ describe("ESLint real project containment", () => {
       selectedPaths: () => [file],
     });
     const scanner = main.ensureScanner();
-    const warning = spyOn(lumine.notifications, "addWarning").and.callThrough();
+    const warning = t.mock.method(lumine.notifications, "addWarning");
     lumine.commands.dispatch(lumine.workspace.getElement(), "ide-eslint:lint-selected");
-    expect(scanner.scanning).toBe(true);
-    if (scanner.scanning)
-      await conditionPromise(() => !scanner.scanning, "selected double-dot project scan");
-    expect(warning).not.toHaveBeenCalledWith("ESLint selected scan skipped", jasmine.anything());
-    expect(warning).not.toHaveBeenCalledWith("ESLint project scan failed", jasmine.anything());
-    expect(
+    assert.equal(scanner.scanning, true);
+    // The first worker loads the project ESLint installation in a separate process.
+    await conditionPromise(() => !scanner.scanning, "selected double-dot project scan", 30000);
+    assert.ok(
+      !warning.mock.calls.some(
+        ({ arguments: args }) =>
+          args.length === 2 &&
+          isDeepStrictEqual(args[0], "ESLint selected scan skipped") &&
+          args[1] != null,
+      ),
+    );
+    assert.ok(
+      !warning.mock.calls.some(
+        ({ arguments: args }) =>
+          args.length === 2 &&
+          isDeepStrictEqual(args[0], "ESLint project scan failed") &&
+          args[1] != null,
+      ),
+    );
+    assert.equal(
       publications.some(
         (message) => message.location.file === file && message.excerpt.includes("no-unused-vars"),
       ),
-    ).toBe(true);
+      true,
+    );
     selection.dispose();
     delegate.dispose();
   });
