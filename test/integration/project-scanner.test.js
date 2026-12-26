@@ -193,12 +193,7 @@ describe("ide-eslint project scans", () => {
     const first = progress();
     const second = progress();
     const busy = main.consumeBusySignal({
-      create: mock.fn(
-        (
-          (values) => () =>
-            values.shift()
-        )([first, second]),
-      ),
+      create: mock.fn(globalThis.mockResult.sequence([first, second])),
     });
     const previous = [{ excerpt: "previous scan" }];
     main.publishScanMessages(previous);
@@ -294,12 +289,7 @@ describe("ide-eslint project scans", () => {
     const restoredProgress = provider();
     const latestProgress = provider();
     const earlier = {
-      create: mock.fn(
-        (
-          (values) => () =>
-            values.shift()
-        )([initialProgress, restoredProgress]),
-      ),
+      create: mock.fn(globalThis.mockResult.sequence([initialProgress, restoredProgress])),
     };
     const latest = {
       create: mock.fn(() => latestProgress),
