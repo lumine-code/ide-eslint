@@ -17,14 +17,18 @@ describe("ide-eslint scan availability", () => {
     const result = ["/project"];
     roots.mock.mockImplementation(() => result);
     assert.equal(available("lint-projects"), true);
-    main.treeView = {
+    const selection = {
       getSelectionSnapshot: () => ({ count: 0 }),
       selectedPaths: mock.fn(),
     };
+    const provider = lumine.packages.serviceHub.provide("tree-view.selection", "1.0.0", selection);
+    t.after(() => provider.dispose());
     assert.equal(available("lint-selected"), false);
-    main.treeView.getSelectionSnapshot = () => ({ count: 1 });
+    selection.getSelectionSnapshot = () => ({ count: 1 });
     assert.equal(available("lint-selected"), true);
-    assert.equal(main.treeView.selectedPaths.mock.callCount(), 0);
+    assert.equal(selection.selectedPaths.mock.callCount(), 0);
+    provider.dispose();
+    assert.equal(available("lint-selected"), false);
     main.scanner = { scanning: true, dispose() {} };
     assert.equal(available("lint-projects"), false);
     main.scanner = null;

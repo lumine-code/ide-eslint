@@ -20,8 +20,8 @@ describe("ESLint tree selection connection ownership", () => {
     const ServiceHub = lumine.packages.serviceHub.constructor;
     hub = new ServiceHub();
     providers = [];
-    consumption = hub.consume("tree-view.selection", "^1.0.0", (service) =>
-      main.consumeTreeViewSelection(service),
+    consumption = hub.consume("tree-view.selection", "^1.0.0", (service, delivery) =>
+      main.consumeTreeViewSelection(service, delivery),
     );
   });
   afterEach(async () => {
@@ -61,6 +61,22 @@ describe("ESLint tree selection connection ownership", () => {
     first.dispose();
     assert.deepEqual(selected(), [path.join(root, "one.js")]);
     assert.equal(a.dispose.mock.callCount(), 0);
+  });
+  it("does not retarget a scan when a replacement fails during registration", (t) => {
+    provide(service("one.js"));
+    const failure = new Error("Unable to refresh scan commands");
+    const refresh = t.mock.method(lumine.commands, "invalidateAvailability", () => {
+      throw failure;
+    });
+    try {
+      assert.throws(
+        () => provide(service("two.js")),
+        (error) => error === failure,
+      );
+    } finally {
+      refresh.mock.restore();
+    }
+    assert.deepEqual(selected(), [path.join(root, "one.js")]);
   });
   it("returns to the most recent earlier live provider", () => {
     const a = service("one.js"),
