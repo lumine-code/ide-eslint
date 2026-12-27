@@ -276,6 +276,49 @@ describe("ide-eslint project scans", () => {
     assert.equal(scanner.scanning, false);
   });
 
+  it("releases a rejected progress handle without retaining its registration", (t) => {
+    const failure = new Error("Cannot display progress");
+    const handle = {
+      add() {
+        throw failure;
+      },
+      dispose: t.mock.fn(),
+    };
+    scanner.scanning = true;
+
+    try {
+      assert.throws(
+        () => main.consumeBusySignal({ create: () => handle }),
+        (error) => error === failure,
+      );
+      assert.equal(handle.dispose.mock.callCount(), 1);
+      assert.equal(scanner.busyMessage, null);
+      assert.equal(main.busySignal, null);
+    } finally {
+      scanner.scanning = false;
+    }
+  });
+
+  it("does not start reporting through a busy service that is already retiring", () => {
+    const hub = new lumine.packages.serviceHub.constructor();
+    const earlier = {};
+    const latest = {};
+    let observed;
+    try {
+      hub.consume("busy-signal", "^1", (service) => ({
+        dispose() {
+          if (service === latest) observed = main.busySignal;
+        },
+      }));
+      hub.consume("busy-signal", "^1", main.consumeBusySignal.bind(main));
+      hub.provide("busy-signal", "1.0.0", earlier);
+      hub.provide("busy-signal", "1.0.0", latest).dispose();
+      assert.equal(observed, earlier);
+    } finally {
+      hub.clear();
+    }
+  });
+
   it("keeps a scan running while its busy service is renewed and the live predecessor is restored", async () => {
     const { constructor: ServiceHub } = lumine.packages.serviceHub;
     const hub = new ServiceHub();
