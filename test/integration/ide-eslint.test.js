@@ -288,7 +288,7 @@ describe("ide-eslint protocol extensions", () => {
     globalThis.assertCalledWith(
       lumine.notifications.addWarning,
       "ESLint Language Server returned an unsupported documentation URL.",
-      { dismissable: true },
+      { persistent: true },
     );
   });
 
@@ -311,7 +311,7 @@ describe("ide-eslint protocol extensions", () => {
     globalThis.assertCalledWith(
       lumine.notifications.addWarning,
       "Unable to open the ESLint documentation.",
-      { detail: error.message, dismissable: true },
+      { detail: error.message, persistent: true },
     );
   });
 
@@ -339,9 +339,9 @@ describe("ide-eslint protocol extensions", () => {
       null,
     );
     // Neither condition is a failure, so both arrive as autohiding hints
-    // rather than as a dismissable box per file.
+    // rather than as a persistent box per file.
     assert.equal(lumine.notifications.addHint.mock.callCount(), 2);
-    assert.equal(lumine.notifications.addHint.mock.calls[0].arguments[1].dismissable, undefined);
+    assert.equal(lumine.notifications.addHint.mock.calls[0].arguments[1].persistent, undefined);
     // A restarted server is a new session, and hints again.
     await adapter.handleServerRequest(
       "eslint/noLibrary",
@@ -375,7 +375,7 @@ describe("ide-eslint protocol extensions", () => {
     assert.equal(title, "ESLint Language Server is stopping unexpectedly");
     assert.equal(options.detail, "Exit code: 0");
     assert.equal(options.stack, "Error: stack");
-    assert.equal(options.dismissable, true);
+    assert.equal(options.persistent, true);
 
     adapter.handleServerNotification("eslint/exitCalled", [2, "plugin stack"], {
       session: { state: "starting" },

@@ -220,7 +220,7 @@ describe("ide-eslint project scans", () => {
           "ESLint project scan failed",
           {
             detail: "ESLint child exited unexpectedly.",
-            dismissable: true,
+            persistent: true,
           },
         ],
       ]);
@@ -262,7 +262,7 @@ describe("ide-eslint project scans", () => {
         "ESLint project scan failed",
         {
           detail: "Could not start ESLint.",
-          dismissable: true,
+          persistent: true,
         },
       ],
     ]);
