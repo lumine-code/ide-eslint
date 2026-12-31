@@ -34,6 +34,7 @@ describe("ide-eslint server resolution", () => {
     const launch = await resolveServer(process.execPath);
     assert.equal(launch.command, process.execPath);
     assert.deepEqual(launch.args, ["--stdio"]);
+    assert.equal(launch.startupFeatures, undefined);
   });
 
   it("falls back to the bundled server module", async () => {
@@ -42,6 +43,7 @@ describe("ide-eslint server resolution", () => {
     assert.equal(fs.existsSync(launch.args[0]), true);
     assert.ok(launch.args[0].includes("server-launcher.js"));
     assert.equal(launch.args[2], "--stdio");
+    assert.deepEqual(launch.startupFeatures, ["diagnostics", "codeActions", "format"]);
     assert.equal(launch.env.ELECTRON_RUN_AS_NODE, "1");
   });
 
@@ -52,6 +54,7 @@ describe("ide-eslint server resolution", () => {
     };
     const launch = await resolveServer("", managed);
     assert.equal(launch.args[1], managed.modulePath);
+    assert.equal(launch.startupFeatures, undefined);
     // Reported in the session details, so which copy is running is visible.
     assert.equal(launch.version, "9.9.9");
     assert.equal((await resolveServer(process.execPath, managed)).command, process.execPath);

@@ -94,6 +94,8 @@ describe("ide-eslint bundled server", () => {
       const { capabilities } = await client.start();
 
       assert.equal(capabilities.diagnosticProvider.identifier, "eslint");
+      for (const name of ["hoverProvider", "signatureHelpProvider", "completionProvider"])
+        assert.equal(capabilities[name], undefined, name);
       assert.deepEqual(capabilities.codeActionProvider.codeActionKinds, [
         "quickfix",
         "source.fixAll.eslint",
