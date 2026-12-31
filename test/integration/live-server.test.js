@@ -299,6 +299,34 @@ describe("ide-eslint bundled server", () => {
   });
 
   it(
+    "keeps a loose ancestor installation out of a nested project's live diagnostics",
+    { timeout: 30000 },
+    async () => {
+      const project = path.join(rootPath, "project");
+      fs.mkdirSync(project);
+      fs.copyFileSync(
+        path.join(rootPath, "eslint.config.mjs"),
+        path.join(project, "eslint.config.mjs"),
+      );
+      installProjectESLint(rootPath);
+      lumine.config.unset("ide-eslint.nodePath");
+      client = new LiveLspClient(adapter, project);
+      const uri = fileUri(path.join(project, "fixture.js"));
+      await client.start();
+      client.open(uri, "javascript", "const value = 1\n");
+      const diagnostics = await client.request("textDocument/diagnostic", {
+        textDocument: { uri },
+      });
+      assert.ok(diagnostics.items.some(({ code }) => code === "semi"));
+      assert.ok(
+        client
+          .messages("window/logMessage")
+          .some(({ params }) => params.message.includes(bundledEslintPath)),
+      );
+    },
+  );
+
+  it(
     "keeps bundled engine fallback when launching a managed server copy",
     { timeout: 30000 },
     async () => {

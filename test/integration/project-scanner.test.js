@@ -715,6 +715,42 @@ describe("ide-eslint scan engines", () => {
     );
   });
 
+  it("distinguishes an unrelated ancestor from a hoisted workspace and an explicit module path", async () => {
+    const project = path.join(rootPath, "projects", "app");
+    const globalPath = path.join(rootPath, "global");
+    fs.mkdirSync(project, { recursive: true });
+    fs.mkdirSync(path.join(globalPath, "eslint"), { recursive: true });
+    const globalEngine = path.join(globalPath, "eslint", "index.js");
+    fs.writeFileSync(globalEngine, "module.exports = {};\n");
+    const other = installProjectESLint(rootPath);
+    const hoisted = fs.realpathSync(path.join(other, "index.js"));
+    const resolve = () => engineModule.resolveInstalled("eslint", globalPath, project);
+    assert.equal(await resolve(), fs.realpathSync(globalEngine));
+    const explicit = path.dirname(other);
+    assert.equal(await engineModule.resolveInstalled("eslint", explicit, explicit), hoisted);
+
+    fs.writeFileSync(path.join(rootPath, "package.json"), '{"workspaces":["projects/*"]}');
+    assert.equal(await resolve(), hoisted);
+    fs.unlinkSync(path.join(rootPath, "package.json"));
+    fs.writeFileSync(path.join(rootPath, "pnpm-workspace.yaml"), "packages:\n  - projects/*\n");
+    assert.equal(await resolve(), hoisted);
+  });
+
+  it("finds the project's own installation above a nested config without a root manifest", async () => {
+    const nested = path.join(rootPath, "src", "subfolder");
+    fs.mkdirSync(nested, { recursive: true });
+    const local = installProjectESLint(rootPath);
+    const resolved = await engineModule.resolveWithFallback(
+      engineModule.resolveInstalled,
+      "eslint",
+      null,
+      nested,
+      undefined,
+      { rootPath, useBuiltin: false },
+    );
+    assert.equal(resolved, fs.realpathSync(path.join(local, "index.js")));
+  });
+
   it("surfaces a broken installed package instead of selecting a bundled replacement", async () => {
     fs.mkdirSync(path.join(rootPath, "node_modules", "eslint"), { recursive: true });
     fs.writeFileSync(

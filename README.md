@@ -28,6 +28,8 @@ npm install --save-dev eslint
 
 If ESLint is installed elsewhere, set **Node Module Path** or select the global package manager used to install it. The explicit module path takes priority, followed by the project's installation, a global installation, and finally the bundled engine for flat configuration. Legacy eslintrc projects need a compatible installation, such as ESLint v8 installed in the project with `npm install --save-dev eslint@8`. Both the language server and project scans continue to use that version.
 
+Nested configurations can use any installation up to the open project root. Above it, the resolver recognizes hoisted dependencies in directories with `package.json` or `pnpm-workspace.yaml`. To use a shared module directory without either file, select it in **Node Module Path**.
+
 Choose **Configuration Format** to keep automatic detection or force flat or legacy configuration. Projects without ESLint configuration are skipped by scans. A custom server executable is responsible for its own library resolution.
 
 ## Installation
