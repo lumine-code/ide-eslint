@@ -230,7 +230,27 @@ describe("ide-eslint adapter", () => {
       "ide-eslint.serverPath",
       "ide-eslint.useBuiltin",
       "ide-eslint.configurationMode",
+      "ide-eslint.packageManager",
     ]);
+  });
+
+  it("delegates global discovery only to the package-owned server launcher", async (t) => {
+    lumine.config.set("ide-eslint.packageManager", "pnpm");
+    t.after(() => lumine.config.unset("ide-eslint.packageManager"));
+    const rootPath = specDirectory;
+    const launch = await adapter.resolveServer(serverContext({ rootPath }));
+    assert.equal(JSON.parse(launch.env.LUMINE_ESLINT_ENGINE_OPTIONS).packageManager, "pnpm");
+    const uri = pathToFileURL(path.join(rootPath, "fixture.js")).href;
+    assert.equal((await adapter.getSettings({ rootPath, launch })).packageManager, undefined);
+    const owned = await adapter.getWorkspaceConfiguration("", uri, { rootPath, launch });
+    assert.equal(owned.packageManager, undefined);
+
+    const configured = await resolveServer(process.execPath);
+    const external = await adapter.getWorkspaceConfiguration("", uri, {
+      rootPath,
+      launch: configured,
+    });
+    assert.equal(external.packageManager, "pnpm");
   });
 
   it("describes every titled configuration setting", () => {

@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { Task } = require("lumine");
+const createGlobalLookup = require("../../lib/global-node-path");
 
 describe("ESLint native scan engines", () => {
   let root, engine, loader;
@@ -43,6 +44,96 @@ describe("ESLint native scan engines", () => {
     fs.writeFileSync(entry, source);
     return entry;
   }
+
+  it("uses explicit and project engines without asking the package manager", async (t) => {
+    const lookup = t.mock.fn();
+    installEngine('export class ESLint { static version = "local" }');
+    const directory = path.join(root, "extra");
+    fs.mkdirSync(path.join(directory, "eslint"), { recursive: true });
+    fs.writeFileSync(
+      path.join(directory, "eslint", "index.js"),
+      'exports.ESLint = class ESLint { static version = "explicit" };',
+    );
+    const explicit = await engine.createEngine(
+      root,
+      root,
+      { ...settings, nodePath: directory },
+      lookup,
+    );
+    const project = await engine.createEngine(root, root, settings, lookup);
+    assert.equal(explicit.constructor.version, "explicit");
+    assert.equal(project.constructor.version, "local");
+    assert.equal(lookup.mock.callCount(), 0);
+  });
+
+  it("shares one delayed global lookup but checks the project again for the next file", async (t) => {
+    const directory = path.join(root, "extra");
+    fs.mkdirSync(path.join(directory, "eslint"), { recursive: true });
+    const globalEntry = path.join(directory, "eslint", "index.js");
+    fs.writeFileSync(globalEntry, 'exports.ESLint = class ESLint { static version = "global" };');
+    const entered = Promise.withResolvers();
+    const answer = Promise.withResolvers();
+    const run = t.mock.fn(() => {
+      entered.resolve();
+      return answer.promise;
+    });
+    const lookup = createGlobalLookup("pnpm", run);
+    const create = (name) => engine.createEngine(root, path.join(root, name), settings, lookup);
+    const pending = Promise.all([create("one.js"), create("two.js")]);
+    await entered.promise;
+    answer.resolve({ stdout: directory + "\n" });
+    for (const result of await pending) assert.equal(result.constructor.version, "global");
+    assert.equal((await create("three.js")).constructor.version, "global");
+    installEngine('export class ESLint { static version = "project" }');
+    assert.equal((await create("four.js")).constructor.version, "project");
+    assert.equal(run.mock.callCount(), 1);
+  });
+
+  it("handles all manager output formats without passing paths or configuration to a shell", async (t) => {
+    const prefix = path.join(root, "with spaces & symbols");
+    const modules = path.join(prefix, "node_modules");
+    const npm = process.platform === "win32" ? modules : path.join(prefix, "lib", "node_modules");
+    for (const [manager, output, expected, args] of [
+      ["npm", prefix, npm, "npm config get prefix"],
+      ["pnpm", modules, modules, "pnpm root -g"],
+      [
+        "yarn",
+        "warning\n" + JSON.stringify({ type: "log", data: prefix }),
+        modules,
+        "yarn global dir --json",
+      ],
+      ["unknown & invalid", prefix, npm, "npm config get prefix"],
+    ]) {
+      const run = t.mock.fn(async () => ({ stdout: output + "\r\n" }));
+      assert.equal(await createGlobalLookup(manager, run)(), expected);
+      const [program, argv, options] = run.mock.calls[0].arguments;
+      assert.ok(!options.shell && options.windowsHide);
+      if (process.platform === "win32") {
+        assert.deepEqual(argv, ["/d", "/s", "/c", args.replace(" ", ".cmd ")]);
+      } else {
+        assert.deepEqual([program, ...argv], args.split(" "));
+      }
+    }
+  });
+
+  it("retries a missing manager in another scan and preserves bundled fallback", async (t) => {
+    const run = t.mock.fn(async () => {
+      throw new Error("unavailable");
+    });
+    const lookup = createGlobalLookup("yarn", run);
+    const missing = engine.createEngine(root, root, settings, lookup);
+    await assert.rejects(missing, { code: "MODULE_NOT_FOUND" });
+    const builtin = await engine.createEngine(
+      root,
+      root,
+      { ...settings, useBuiltin: true },
+      lookup,
+    );
+    assert.match(builtin.constructor.version, /^10\./);
+    assert.equal(run.mock.callCount(), 1);
+    assert.equal(await createGlobalLookup("yarn", run)(), undefined);
+    assert.equal(run.mock.callCount(), 2);
+  });
 
   it("loads a project ESM engine with top-level await once for concurrent scans", async () => {
     const entry = installEngine(`
